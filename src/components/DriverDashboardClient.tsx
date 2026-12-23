@@ -31,6 +31,30 @@ interface DriverDashboardProps {
   contracts: DriverContractSummary[];
 }
 
+function driverNextStepHint(status: string): {
+  text: string;
+  yourTurn: boolean;
+} {
+  switch (status) {
+    case "PENDING_CONTRACTOR_SIGNATURE":
+      return { text: "Your turn: Review terms & sign", yourTurn: true };
+    case "AWAITING_FUNDING":
+      return { text: "Waiting for vendor to deposit fare", yourTurn: false };
+    case "ACTIVE_FUNDED":
+      return { text: "Your turn: Complete trip & upload proof", yourTurn: true };
+    case "EVIDENCE_SUBMITTED":
+      return { text: "Waiting for vendor to approve proof", yourTurn: false };
+    case "REVISION_REQUESTED":
+      return { text: "Your turn: Update flagged proof item", yourTurn: true };
+    case "DISPUTED":
+      return { text: "Dispute mediator is reviewing", yourTurn: false };
+    case "COMPLETED_RELEASED":
+      return { text: "Paid! Check Ready to Cash Out above", yourTurn: false };
+    default:
+      return { text: "View trip details", yourTurn: false };
+  }
+}
+
 export function DriverDashboardClient(props: DriverDashboardProps) {
   const router = useRouter();
   const [payable, setPayable] = useState(props.availablePayableCents);
@@ -51,12 +75,12 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setWithdrawMsg(data.error?.message ?? "Withdrawal failed");
+        setWithdrawMsg(data.error?.message ?? "Cash out failed");
       } else {
         setPayable(data.availablePayableCents);
         setBankBalance(data.demoBankBalanceCents);
         setWithdrawMsg(
-          `Withdrew ${formatCents(data.withdrawnCents)} to your demo bank (${data.railReferenceId})`
+          `Sent ${formatCents(data.withdrawnCents)} to your demo bank account!`
         );
         router.refresh();
       }
@@ -75,7 +99,7 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
     });
     const data = await res.json();
     if (!res.ok) {
-      setConnectMsg(data.error?.message ?? "Invalid invite code");
+      setConnectMsg(data.error?.message ?? "Invite code not found");
     } else {
       setConnectMsg(`Connected to ${data.connection.vendorOrg.name}!`);
       setInviteCode("");
@@ -87,19 +111,28 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          {props.driverName} — Contractor Portal
+          {props.driverName} — My Trips &amp; Pay
         </h1>
         <p className="text-sm text-slate-600">
-          {props.vehicleInfo ?? "Independent Contractor"} · Connected to{" "}
+          {props.vehicleInfo ?? "Independent Driver"} · Connected to{" "}
           {props.connectedVendors.map((v) => v.name).join(", ") || "no vendors yet"}
         </p>
       </div>
 
-      {/* Driver Financial KPIs */}
+      {/* Helpful First-Timer Guide */}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-5 py-4 text-xs text-slate-700">
+        <strong className="text-emerald-950">How driver protection works:</strong>{" "}
+        Review a trip&apos;s contract and proof checklist before signing. Never
+        start driving until you see the green{" "}
+        <strong className="text-emerald-800">PAY GUARANTEED</strong> badge—that
+        means the vendor already deposited your money safely on hold.
+      </div>
+
+      {/* Driver Financial Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Available Payout Balance (Payable)
+            Ready to Cash Out
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
             {formatCents(payable)}
@@ -111,7 +144,7 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
               onClick={() => void withdrawAll()}
               className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {withdrawing ? "Disbursing..." : "Withdraw to Local Bank"}
+              {withdrawing ? "Sending..." : "Cash Out to Bank"}
             </button>
           </div>
           {withdrawMsg && (
@@ -121,35 +154,36 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Local Demo Bank Account
+            Your Demo Bank Balance
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
             {formatCents(bankBalance)}
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Simulated external bank receiving settled disbursements
+            Money you&apos;ve already cashed out to your bank
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Guaranteed in Escrow
+            Guaranteed Pay (On Hold)
           </div>
           <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-indigo-700">
             {formatCents(props.guaranteedEscrowCents)}
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Locked by vendor before trip dispatch
+            Already deposited by the vendor for your active trips
           </p>
         </div>
       </div>
 
       {/* Trip Cards */}
       <div className="space-y-4">
-        <h2 className="text-lg font-bold text-slate-900">My Escrowed Trips</h2>
+        <h2 className="text-lg font-bold text-slate-900">Your Trips</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {props.contracts.map((c) => {
-            const sla = formatCountdown(c.reviewDeadlineAt);
+            const timer = formatCountdown(c.reviewDeadlineAt);
+            const hint = driverNextStepHint(c.status);
             return (
               <div
                 key={c.id}
@@ -177,29 +211,43 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
                       {formatStatusLabel(c.status)}
                     </span>
                     {c.escrowStatus === "FUNDED" && (
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800">
-                        ESCROW LOCKED
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                        PAY GUARANTEED
                       </span>
                     )}
-                    {sla && (
-                      <span className="font-mono text-xs text-amber-700">
-                        SLA: {sla}
+                    {timer && (
+                      <span className="text-xs font-medium text-amber-700">
+                        Auto-pays: {timer}
                       </span>
                     )}
                   </div>
+
+                  <p
+                    className={`mt-2.5 text-xs ${
+                      hint.yourTurn
+                        ? "font-semibold text-emerald-700"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    {hint.text}
+                  </p>
                 </div>
 
                 <Link
                   href={`/contracts/${c.id}`}
-                  className="mt-4 inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                  className={`mt-4 inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white ${
+                    hint.yourTurn
+                      ? "bg-emerald-700 hover:bg-emerald-800"
+                      : "bg-slate-900 hover:bg-slate-800"
+                  }`}
                 >
                   {c.status === "PENDING_CONTRACTOR_SIGNATURE"
-                    ? "Review & Sign Contract →"
+                    ? "Review & Sign Agreement →"
                     : c.status === "ACTIVE_FUNDED"
-                      ? "Upload Proof & Attest →"
+                      ? "Upload Trip Proof →"
                       : c.status === "REVISION_REQUESTED"
-                        ? "Fix Flagged Evidence →"
-                        : "Open Contract Room →"}
+                        ? "Update Flagged Proof →"
+                        : "Open Trip →"}
                 </Link>
               </div>
             );
@@ -207,14 +255,17 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
         </div>
       </div>
 
-      {/* Connect to Vendor by Invite Code */}
+      {/* Connect to Vendor */}
       <form
         onSubmit={connectToVendor}
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <h3 className="text-sm font-bold text-slate-900">
-          Connect to a Vendor via Invite Code
+          Connect with a Vendor
         </h3>
+        <p className="mt-0.5 text-xs text-slate-600">
+          Enter a vendor&apos;s invite code to start receiving trips from them.
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <input
             type="text"
@@ -228,7 +279,7 @@ export function DriverDashboardClient(props: DriverDashboardProps) {
             type="submit"
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
           >
-            Connect Vendor
+            Connect
           </button>
         </div>
         {connectMsg && (

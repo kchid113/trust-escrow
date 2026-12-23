@@ -34,7 +34,7 @@ const DEMO_PERSONAS = [
   },
   {
     email: "arbiter@trustescrow.test",
-    label: "Devon Park (Arbiter)",
+    label: "Devon Park (Dispute Mediator)",
     dest: "/arbiter",
   },
 ];
@@ -89,7 +89,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                           : "text-slate-300 hover:bg-slate-800 hover:text-white"
                       }`}
                     >
-                      Dashboard &amp; Wallet
+                      Dashboard
                     </Link>
                     <Link
                       href="/vendor/templates"
@@ -99,7 +99,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                           : "text-slate-300 hover:bg-slate-800 hover:text-white"
                       }`}
                     >
-                      Template Studio
+                      Contract Templates
                     </Link>
                     <Link
                       href="/vendor/drivers"
@@ -109,7 +109,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                           : "text-slate-300 hover:bg-slate-800 hover:text-white"
                       }`}
                     >
-                      Driver Roster
+                      Drivers
                     </Link>
                     <Link
                       href="/vendor/contracts/new"
@@ -119,7 +119,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                           : "text-slate-300 hover:bg-slate-800 hover:text-white"
                       }`}
                     >
-                      + New Contract
+                      + New Trip
                     </Link>
                   </>
                 )}
@@ -132,7 +132,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                         : "text-slate-300 hover:bg-slate-800 hover:text-white"
                     }`}
                   >
-                    Driver Trips &amp; Payouts
+                    My Trips &amp; Pay
                   </Link>
                 )}
                 {user.activeRole === "ARBITER" && (
@@ -144,7 +144,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                         : "text-slate-300 hover:bg-slate-800 hover:text-white"
                     }`}
                   >
-                    Dispute Queue
+                    Disputes
                   </Link>
                 )}
               </nav>
@@ -155,10 +155,10 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
             {demoMode && (
               <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-xs">
                 <span className="font-semibold text-emerald-400">
-                  Demo Persona:
+                  Viewing as:
                 </span>
                 <select
-                  aria-label="Switch Demo Persona"
+                  aria-label="Switch Demo Account"
                   disabled={switching}
                   value={user?.email ?? ""}
                   onChange={(e) => {
@@ -169,7 +169,7 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                   }}
                   className="rounded bg-slate-900 px-2 py-1 text-xs text-white outline-none ring-1 ring-slate-700"
                 >
-                  {!user && <option value="">Select persona...</option>}
+                  {!user && <option value="">Choose an account...</option>}
                   {DEMO_PERSONAS.map((p) => (
                     <option key={p.email} value={p.email}>
                       {p.label}
@@ -178,8 +178,8 @@ export function AppShell({ user, demoMode, children }: AppShellProps) {
                 </select>
               </div>
             )}
-            <span className="hidden rounded-full bg-slate-800 px-2.5 py-1 font-mono text-[11px] text-slate-300 sm:inline-block">
-              Rail: SIMULATED (Stripe-Ready)
+            <span className="hidden rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 sm:inline-block">
+              Demo Mode (Fake Money)
             </span>
             {!user ? (
               <Link

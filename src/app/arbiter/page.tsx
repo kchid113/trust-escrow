@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { formatCents, statusBadgeClass } from "@/components/format";
+import {
+  formatCents,
+  formatReasonCode,
+  statusBadgeClass,
+} from "@/components/format";
 import { getOptionalSession } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import { isDemoSwitcherEnabled } from "@/security/auth";
@@ -39,11 +43,11 @@ export default async function ArbiterPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Platform Arbiter — Dispute Adjudication Queue
+            Dispute Mediator — Open Cases
           </h1>
           <p className="text-sm text-slate-600">
-            Inspect frozen contracts, uploaded proofs, and party statements to
-            issue binding Full Release, Split, or Full Refund rulings.
+            Review the agreed trip terms, uploaded proof, and both sides&apos;
+            notes to decide how to settle the held fare.
           </p>
         </div>
 
@@ -58,7 +62,7 @@ export default async function ArbiterPage() {
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="text-xs font-semibold uppercase text-slate-500">
-              Frozen Escrow Under Review
+              Money Paused on Hold
             </div>
             <div className="mt-2 font-mono text-2xl font-bold text-slate-900">
               {formatCents(frozenCents)}
@@ -78,12 +82,12 @@ export default async function ArbiterPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
-                <th className="px-5 py-3">Contract</th>
-                <th className="px-5 py-3">Parties</th>
-                <th className="px-5 py-3">Frozen Escrow</th>
-                <th className="px-5 py-3">Reason</th>
+                <th className="px-5 py-3">Trip</th>
+                <th className="px-5 py-3">Vendor &amp; Driver</th>
+                <th className="px-5 py-3">Held Fare</th>
+                <th className="px-5 py-3">Issue</th>
                 <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Workbench</th>
+                <th className="px-5 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -106,7 +110,7 @@ export default async function ArbiterPage() {
                   </td>
                   <td className="px-5 py-3.5 text-xs text-slate-600">
                     <div className="font-semibold text-slate-800">
-                      {d.reasonCode}
+                      {formatReasonCode(d.reasonCode)}
                     </div>
                     <div className="line-clamp-2 max-w-xs">{d.description}</div>
                   </td>
@@ -116,7 +120,7 @@ export default async function ArbiterPage() {
                         d.status === "RESOLVED" ? "COMPLETED_RELEASED" : "DISPUTED"
                       )}`}
                     >
-                      {d.status}
+                      {d.status === "RESOLVED" ? "Resolved" : "Under Review"}
                     </span>
                   </td>
                   <td className="px-5 py-3.5 text-right">
@@ -124,7 +128,7 @@ export default async function ArbiterPage() {
                       href={`/contracts/${d.contract.id}?tab=dispute`}
                       className="inline-flex rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                     >
-                      Adjudicate →
+                      Review Case →
                     </Link>
                   </td>
                 </tr>

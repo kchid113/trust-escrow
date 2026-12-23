@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatRequirementType } from "./format";
 
 interface TemplateSummary {
   id: string;
@@ -30,9 +31,9 @@ const DEFAULT_MARKDOWN = `# Executive Charter Service Agreement
 **Trip Code:** {{trip_code}}
 **Pickup:** {{pickup_location}} at {{pickup_datetime}}
 **Drop-Off:** {{dropoff_location}}
-**Escrowed Fare:** {{fare_amount}}
+**Agreed Trip Fare:** {{fare_amount}}
 
-Driver agrees to complete the transfer safely and submit all required evidentiary items. Funds lock in escrow prior to dispatch and release upon dual-party acceptance or 48h review SLA expiration.`;
+The driver agrees to complete the trip safely and submit all required proof. Payment is held upfront before the trip starts and released once both sides approve—or automatically after 48 hours.`;
 
 export function TemplateStudioClient({
   templates,
@@ -47,16 +48,16 @@ export function TemplateStudioClient({
   const [rules, setRules] = useState([
     {
       code: "PICKUP_GPS",
-      label: "Pickup Arrival GPS Check-In",
-      instructions: "Capture GPS coordinates upon arriving at pickup point.",
+      label: "Pickup Arrival Check-In",
+      instructions: "Check in with your location upon arriving at pickup.",
       stage: "PICKUP" as const,
       requirementType: "GPS_TIMESTAMP" as const,
       isRequired: true,
     },
     {
       code: "BOARDING_PIN",
-      label: "Passenger Boarding PIN",
-      instructions: "Enter 6-digit boarding PIN provided by passenger.",
+      label: "Passenger Pickup Code",
+      instructions: "Enter the 6-digit pickup code from the passenger.",
       stage: "PICKUP" as const,
       requirementType: "SIGNATURE_PIN" as const,
       isRequired: true,
@@ -64,15 +65,15 @@ export function TemplateStudioClient({
     {
       code: "DROPOFF_PHOTO",
       label: "Drop-Off / Receipt Photo",
-      instructions: "Upload clear odometer or receipt photo on completion.",
+      instructions: "Upload a clear odometer or receipt photo on completion.",
       stage: "DROPOFF" as const,
       requirementType: "PHOTO" as const,
       isRequired: true,
     },
     {
       code: "COMPLETION_ATTEST",
-      label: "Post-Trip Attestation",
-      instructions: "Certify trip completion and evidence authenticity.",
+      label: "Trip Completion Confirmation",
+      instructions: "Confirm the trip finished safely and proof is genuine.",
       stage: "POST_TRIP" as const,
       requirementType: "ATTESTATION" as const,
       isRequired: true,
@@ -92,7 +93,7 @@ export function TemplateStudioClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: t.name,
-          bodyMarkdown: `${t.activeVersion.bodyMarkdown}\n\n*Updated in Template v${nextNum} — existing signed contracts remain locked to their original snapshot.*`,
+          bodyMarkdown: `${t.activeVersion.bodyMarkdown}\n\n*Updated in Version ${nextNum} — trips already signed keep their original agreed terms.*`,
           defaultReviewWindowHours: t.activeVersion.defaultReviewWindowHours,
           defaultMaxRevisions: t.activeVersion.defaultMaxRevisions,
           evidentiaryRules: t.activeVersion.requirementDefs.map((r) => ({
@@ -107,10 +108,10 @@ export function TemplateStudioClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setStatusMsg(data.error?.message ?? "Version publish failed");
+        setStatusMsg(data.error?.message ?? "Could not save new version");
       } else {
         setStatusMsg(
-          `Published "${t.name}" v${data.version.versionNumber}! All existing signed v${t.activeVersion.versionNumber} contracts stay untouched.`
+          `Saved "${t.name}" Version ${data.version.versionNumber}! Trips already signed still keep their original Version ${t.activeVersion.versionNumber} terms.`
         );
         router.refresh();
       }
@@ -154,7 +155,7 @@ export function TemplateStudioClient({
       if (!res.ok) {
         setStatusMsg(data.error?.message ?? "Failed to publish template");
       } else {
-        setStatusMsg(`Published template "${data.template.name}" v1!`);
+        setStatusMsg(`Published template "${data.template.name}"!`);
         router.refresh();
       }
     } finally {
@@ -166,15 +167,16 @@ export function TemplateStudioClient({
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          Contract Template &amp; Evidentiary Studio
+          Contract Templates &amp; Required Proof
         </h1>
         <p className="text-sm text-slate-600">
-          Published template versions are immutable; instantiating a trip freezes
-          a SHA-256 contract snapshot so contractors never face post-sign edits.
+          Set up your standard trip agreements and choose what proof drivers
+          must submit to get paid. Updating a template never changes trips that
+          are already signed.
         </p>
       </div>
 
-      {/* Existing Published Templates */}
+      {/* Existing Templates */}
       <div className="grid gap-4 md:grid-cols-2">
         {templates.map((t) => (
           <div
@@ -184,9 +186,9 @@ export function TemplateStudioClient({
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-bold text-slate-900">{t.name}</h2>
               {t.activeVersion && (
-                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700">
-                  v{t.activeVersion.versionNumber} ·{" "}
-                  {t.activeVersion.defaultReviewWindowHours}h SLA
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                  Version {t.activeVersion.versionNumber} ·{" "}
+                  {t.activeVersion.defaultReviewWindowHours}h Auto-Pay
                 </span>
               )}
             </div>
@@ -195,7 +197,7 @@ export function TemplateStudioClient({
             )}
             <div className="mt-4 space-y-1.5">
               <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                Required Evidentiary Checklist
+                Proof Required From Driver
               </div>
               {t.activeVersion?.requirementDefs.map((r) => (
                 <div
@@ -203,8 +205,8 @@ export function TemplateStudioClient({
                   className="flex items-center justify-between rounded-md bg-slate-50 px-2.5 py-1.5 text-xs"
                 >
                   <span className="font-medium text-slate-800">{r.label}</span>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {r.requirementType}
+                  <span className="text-[11px] text-slate-500">
+                    {formatRequirementType(r.requirementType)}
                   </span>
                 </div>
               ))}
@@ -217,21 +219,21 @@ export function TemplateStudioClient({
                 className="mt-4 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
               >
                 {bumpingId === t.id
-                  ? "Publishing..."
-                  : `Publish New Immutable v${t.activeVersion.versionNumber + 1}`}
+                  ? "Saving..."
+                  : `Save New Version (v${t.activeVersion.versionNumber + 1})`}
               </button>
             )}
           </div>
         ))}
       </div>
 
-      {/* Split-Pane Authoring Studio */}
+      {/* Create New Template */}
       <form
         onSubmit={handlePublish}
         className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <h2 className="text-lg font-bold text-slate-900">
-          Publish New Boilerplate Template
+          Create a New Contract Template
         </h2>
         <div className="mt-4 grid gap-6 lg:grid-cols-2">
           <div className="space-y-4">
@@ -250,7 +252,7 @@ export function TemplateStudioClient({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Vendor Review SLA Window (Hours before Anti-Hostage Auto-Release)
+                Review Time Limit (Auto-pays driver if you don&apos;t respond)
               </label>
               <select
                 value={reviewHours}
@@ -258,14 +260,15 @@ export function TemplateStudioClient({
                 className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
                 <option value={24}>24 hours</option>
-                <option value={48}>48 hours (Default)</option>
+                <option value={48}>48 hours (Recommended)</option>
                 <option value={72}>72 hours</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Boilerplate Contract Markdown (supports {"{{variables}}"})
+                Agreement Text (use {"{{trip_code}}"}, {"{{fare_amount}}"}, etc.
+                for auto-filled trip details)
               </label>
               <textarea
                 rows={9}
@@ -278,7 +281,7 @@ export function TemplateStudioClient({
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700">
-                  Evidentiary Requirements ({rules.length})
+                  Required Proof Checklist ({rules.length})
                 </span>
                 <button
                   type="button"
@@ -288,7 +291,7 @@ export function TemplateStudioClient({
                       {
                         code: `CUSTOM_PROOF_${prev.length + 1}`,
                         label: "Additional Toll / Parking Receipt",
-                        instructions: "Upload PDF or image receipt.",
+                        instructions: "Upload a photo or PDF of the receipt.",
                         stage: "DROPOFF",
                         requirementType: "PHOTO",
                         isRequired: true,
@@ -297,7 +300,7 @@ export function TemplateStudioClient({
                   }
                   className="text-xs font-semibold text-indigo-700 hover:underline"
                 >
-                  + Add Requirement
+                  + Add Proof Item
                 </button>
               </div>
               <div className="mt-2 space-y-2">
@@ -310,8 +313,8 @@ export function TemplateStudioClient({
                       <span className="font-semibold text-slate-900">
                         {r.label}
                       </span>{" "}
-                      <span className="font-mono text-slate-500">
-                        ({r.requirementType})
+                      <span className="text-slate-500">
+                        ({formatRequirementType(r.requirementType)})
                       </span>
                     </div>
                     {rules.length > 1 && (
@@ -331,10 +334,9 @@ export function TemplateStudioClient({
             </div>
           </div>
 
-          {/* Right Pane Live Preview */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
             <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Live Rendered Preview (Sample Values)
+              Preview (How the Driver Will See It)
             </div>
             <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800">
               {previewText}
@@ -348,7 +350,7 @@ export function TemplateStudioClient({
             disabled={creating}
             className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            {creating ? "Publishing..." : "Publish Template v1"}
+            {creating ? "Saving..." : "Save & Publish Template"}
           </button>
           {statusMsg && (
             <span className="text-sm font-medium text-emerald-700">

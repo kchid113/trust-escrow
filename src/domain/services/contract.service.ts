@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { applyContractTransition } from "@/domain/fsm/contract-fsm";
 import type { ContractStatus, EscrowStatus } from "@/domain/fsm/states";
 import {
@@ -80,7 +81,8 @@ export async function createContractFromTemplate(
   const count = await db.contract.count({
     where: { vendorOrgId: session.vendorOrgId },
   });
-  const contractNumber = `MX-${1001 + count + Math.floor(Math.random() * 90)}`;
+  const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+  const contractNumber = `MX-${1001 + count}-${suffix}`;
 
   const enrichedPlaceholders: Record<string, string | number | boolean> = {
     trip_code: contractNumber,

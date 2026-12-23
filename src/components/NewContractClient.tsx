@@ -79,7 +79,7 @@ export function NewContractClient({ templates, drivers }: Props) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error?.message ?? "Failed to create contract");
+        setError(data.error?.message ?? "Could not create trip");
       } else {
         router.push(`/contracts/${data.contract.id}`);
         router.refresh();
@@ -92,11 +92,11 @@ export function NewContractClient({ templates, drivers }: Props) {
   return (
     <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <h1 className="text-2xl font-bold text-slate-900">
-        Create &amp; Send Escrowed Trip Contract
+        Create &amp; Send a New Trip
       </h1>
       <p className="mt-1 text-sm text-slate-600">
-        Sending freezes a SHA-256 snapshot of the boilerplate terms and
-        evidentiary checklist for the selected driver to inspect and sign.
+        Sending locks the trip terms and required proof checklist so the driver
+        can review and sign before you deposit the fare.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -112,14 +112,14 @@ export function NewContractClient({ templates, drivers }: Props) {
             >
               {templates.map((t) => (
                 <option key={t.versionId} value={t.versionId}>
-                  {t.name} (v{t.versionNumber} · {t.ruleCount} proofs)
+                  {t.name} (v{t.versionNumber} · {t.ruleCount} proof steps)
                 </option>
               ))}
             </select>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Connected Driver
+              Choose Driver
             </label>
             <select
               value={contractorUserId}
@@ -138,7 +138,7 @@ export function NewContractClient({ templates, drivers }: Props) {
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700">
-              Trip Title
+              Trip Name
             </label>
             <input
               type="text"
@@ -150,7 +150,7 @@ export function NewContractClient({ templates, drivers }: Props) {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Escrow Fare (USD)
+              Trip Fare (USD)
             </label>
             <input
               type="text"
@@ -164,7 +164,7 @@ export function NewContractClient({ templates, drivers }: Props) {
 
         <div>
           <label className="block text-xs font-semibold text-slate-700">
-            Pickup Location
+            Pickup Address
           </label>
           <input
             type="text"
@@ -178,7 +178,7 @@ export function NewContractClient({ templates, drivers }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Drop-Off Location
+              Drop-Off Address
             </label>
             <input
               type="text"
@@ -190,7 +190,7 @@ export function NewContractClient({ templates, drivers }: Props) {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Scheduled Pickup
+              Scheduled Pickup Time
             </label>
             <input
               type="text"
@@ -214,8 +214,8 @@ export function NewContractClient({ templates, drivers }: Props) {
           className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
         >
           {submitting
-            ? "Freezing Snapshot & Sending..."
-            : "Freeze Snapshot & Send to Driver for Signature"}
+            ? "Sending..."
+            : "Send Trip Agreement to Driver"}
         </button>
       </form>
     </div>

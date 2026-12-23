@@ -3,8 +3,17 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import {
+  formatAccountCode,
+  formatAuditAction,
   formatCents,
   formatCountdown,
+  formatIntegrityFlag,
+  formatLedgerTxType,
+  formatReasonCode,
+  formatRequirementType,
+  formatResolutionType,
+  formatReviewStatus,
+  formatStage,
   formatStatusLabel,
   statusBadgeClass,
 } from "./format";
@@ -160,7 +169,7 @@ export function ContractRoomClient({
     reason?: string;
   } | null>(null);
 
-  // Arbiter ruling state
+  // Mediator ruling state
   const [resolutionType, setResolutionType] = useState<
     "FULL_RELEASE" | "SPLIT" | "FULL_REFUND"
   >("SPLIT");
@@ -168,7 +177,7 @@ export function ContractRoomClient({
     ((contract.amountCents * 0.85) / 100).toFixed(2)
   );
   const [rulingSummary, setRulingSummary] = useState(
-    "Reviewed frozen contract tardiness clause alongside FBO security hold documentation. Issuing balanced partial settlement."
+    "Reviewed the trip contract and airport security delay notice. Splitting the fare fairly between both sides."
   );
 
   const jobMeta = JSON.parse(contract.jobMetadataJson || "{}") as {
@@ -189,7 +198,7 @@ export function ContractRoomClient({
       if (!res.ok) {
         setBanner({
           type: "error",
-          text: data.error?.message ?? "Action failed",
+          text: data.error?.message ?? "Something went wrong",
         });
         return null;
       }
@@ -214,7 +223,7 @@ export function ContractRoomClient({
           signerName,
         }),
       },
-      "Contract digitally signed against immutable SHA-256 snapshot! Waiting for vendor to fund escrow."
+      "You signed the agreement! Waiting for the vendor to deposit the trip fare."
     );
   }
 
@@ -226,7 +235,7 @@ export function ContractRoomClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expectedVersion: contract.version }),
       },
-      `Escrow funded (${formatCents(contract.amountCents)}) from simulated bank into ESCROW_HOLDING vault!`
+      `Deposited ${formatCents(contract.amountCents)} safely on hold! The driver can now start the trip.`
     );
     if (data?.boardingPin) {
       setRevealedPin(data.boardingPin);
@@ -250,7 +259,7 @@ export function ContractRoomClient({
           gpsAccuracyMeters: 10,
         }),
       },
-      "GPS coordinates & UTC timestamp captured and verified within geofence!"
+      "Location check-in saved and confirmed!"
     );
   }
 
@@ -266,7 +275,7 @@ export function ContractRoomClient({
           boardingPin: pin,
         }),
       },
-      "Passenger Boarding PIN cryptographically verified!"
+      "Passenger pickup code confirmed!"
     );
   }
 
@@ -284,7 +293,7 @@ export function ContractRoomClient({
           signatureDataUrl: dataUrl,
         }),
       },
-      "Passenger signature captured & cryptographically hashed!"
+      "Passenger signature saved!"
     );
     setSignatureModeItemId(null);
   }
@@ -303,17 +312,17 @@ export function ContractRoomClient({
           lateCancelFeePercent: 25,
           reason:
             mode === "LATE_CANCEL_SPLIT"
-              ? "Vendor late cancellation (25% kill fee released to driver, 75% refunded)"
+              ? "Late cancellation (25% fee paid to driver, 75% refunded to vendor)"
               : mode === "MUTUAL_REFUND"
-                ? "Mutual pre-trip cancellation (100% refunded to vendor)"
-                : "Cancelled prior to escrow funding",
+                ? "Mutual pre-trip cancellation (full refund to vendor)"
+                : "Cancelled before deposit",
         }),
       },
       mode === "LATE_CANCEL_SPLIT"
-        ? "Late cancellation settled: 25% kill fee credited to driver, 75% refunded to vendor bank!"
+        ? "Late cancel settled: 25% paid to the driver and 75% refunded to your demo bank!"
         : mode === "MUTUAL_REFUND"
-          ? "Contract cancelled: 100% of escrowed funds refunded to vendor bank!"
-          : "Contract cancelled prior to funding."
+          ? "Trip cancelled and 100% refunded to your demo bank!"
+          : "Trip cancelled before deposit."
     );
   }
 
@@ -321,16 +330,15 @@ export function ContractRoomClient({
     const fd = new FormData();
     fd.append("evidentiaryItemId", itemId);
     fd.append("file", file);
-    fd.append("caption", "Uploaded via TrustEscrow Driver Portal");
+    fd.append("caption", "Uploaded via TrustEscrow");
     await apiCall(
       `/api/v1/contracts/${contract.id}/evidence`,
       { method: "POST", body: fd },
-      `Uploaded ${file.name} (magic bytes verified & SHA-256 hashed)!`
+      `Uploaded ${file.name} and verified file integrity!`
     );
   }
 
   async function handleGenerateDemoReceiptPhoto(itemId: string) {
-    // Creates a valid minimal JPEG header + unique nonce bytes so reviewers can test real upload & SHA-256 hashing in 1 click
     const nonce = new TextEncoder().encode(
       `METROEXEC-RECEIPT-${contract.contractNumber}-${Date.now()}`
     );
@@ -359,10 +367,10 @@ export function ContractRoomClient({
           evidentiaryItemId: itemId,
           attestationAccepted: true,
           attestationText:
-            "I certify the trip was completed safely per contract and all uploaded evidence is genuine.",
+            "I confirm the trip was completed safely as agreed and all uploaded proof is genuine.",
         }),
       },
-      "Post-trip attestation recorded!"
+      "Trip completion confirmed!"
     );
   }
 
@@ -375,10 +383,10 @@ export function ContractRoomClient({
         body: JSON.stringify({
           expectedVersion: contract.version,
           attestationStatement:
-            "I attest that I fulfilled the contracted service and all submitted evidence is authentic.",
+            "I confirm that I completed the trip and all submitted proof is genuine.",
         }),
       },
-      "Evidence bundle submitted & Party 1 attestation recorded! Vendor review SLA countdown started."
+      "All proof sent to the vendor for approval! If they don't respond within 48 hours, you'll be paid automatically."
     );
   }
 
@@ -390,14 +398,14 @@ export function ContractRoomClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "ITEM_APPROVE", submissionId }),
       },
-      "Evidence item approved."
+      "Proof item approved."
     );
   }
 
   async function handleFlagItem(submissionId: string) {
     const note =
       flagNotes[submissionId]?.trim() ||
-      "Receipt image is unreadable; please upload a clearer photo.";
+      "The photo is blurry—please upload a clearer copy.";
     await apiCall(
       `/api/v1/contracts/${contract.id}/review`,
       {
@@ -410,7 +418,7 @@ export function ContractRoomClient({
           reviewNote: note,
         }),
       },
-      "Item flagged. Click 'Send Revision Request' to notify the driver."
+      "Note saved. Click 'Ask Driver for Updates' below to send it."
     );
     setFlaggingItemId(null);
   }
@@ -424,10 +432,10 @@ export function ContractRoomClient({
         body: JSON.stringify({
           action: "REQUEST_REVISION",
           expectedVersion: contract.version,
-          reasonSummary: "Please re-upload flagged evidentiary item(s).",
+          reasonSummary: "Please upload an updated copy of the flagged item(s).",
         }),
       },
-      "Revision requested! SLA timer paused until driver resubmits."
+      "Update requested! The 48-hour auto-pay timer is paused while the driver updates the proof."
     );
   }
 
@@ -446,7 +454,7 @@ export function ContractRoomClient({
           acceptedEvidenceBundleHash: latestDriverAccept?.evidenceBundleHash,
         }),
       },
-      `Dual-party acceptance complete! ${formatCents(contract.amountCents)} released from escrow to ${contract.contractorUser.fullName}'s Payable Wallet.`
+      `Approved! ${formatCents(contract.amountCents)} has been sent to ${contract.contractorUser.fullName}'s payout balance.`
     );
   }
 
@@ -458,7 +466,7 @@ export function ContractRoomClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ forceContractId: contract.id }),
       },
-      "Simulated +48h SLA expiry! Anti-hostage auto-release transferred escrow to Driver Payable."
+      "48-hour review timer fast-forwarded! Held funds were automatically paid out to the driver."
     );
   }
 
@@ -473,10 +481,10 @@ export function ContractRoomClient({
           reasonCode: "UNFAIR_REJECTION",
           description:
             disputeDesc.trim() ||
-            "Escalating to Platform Arbiter for neutral review of evidence and contract clauses.",
+            "Requesting a neutral mediator to review the trip proof and agreement.",
         }),
       },
-      "Formal dispute opened. Escrow and SLA timer are frozen for Platform Arbiter review."
+      "Dispute opened. Payment is paused safely on hold while a mediator reviews both sides."
     );
     setShowDisputeForm(false);
     setTab("dispute");
@@ -508,7 +516,7 @@ export function ContractRoomClient({
           resolutionSummary: rulingSummary,
         }),
       },
-      "Binding arbiter ruling executed! Double-entry escrow settlement posted atomically."
+      "Decision confirmed! Funds have been distributed according to your ruling."
     );
   }
 
@@ -523,7 +531,7 @@ export function ContractRoomClient({
     }
   }
 
-  const slaText = formatCountdown(contract.reviewDeadlineAt);
+  const timerText = formatCountdown(contract.reviewDeadlineAt);
   const requiredItems = contract.evidentiaryItems.filter((i) => i.isRequired);
   const allApproved =
     requiredItems.length > 0 &&
@@ -536,9 +544,156 @@ export function ContractRoomClient({
   );
   const activeDispute = contract.disputes[0] ?? null;
 
+  async function switchDemoAccount(email: string) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/v1/auth/demo-switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (res.ok) {
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Visual 5-stage progress calculation
+  const progressStepIndex = (() => {
+    switch (contract.status) {
+      case "DRAFT":
+      case "PENDING_CONTRACTOR_SIGNATURE":
+        return 1;
+      case "AWAITING_FUNDING":
+      case "FUNDING_IN_PROGRESS":
+        return 2;
+      case "ACTIVE_FUNDED":
+        return 3;
+      case "EVIDENCE_SUBMITTED":
+      case "REVISION_REQUESTED":
+      case "DISPUTED":
+        return 4;
+      case "COMPLETED_RELEASED":
+      case "RESOLVED_SPLIT":
+      case "REFUNDED_TO_VENDOR":
+        return 5;
+      default:
+        return 1;
+    }
+  })();
+
+  const progressSteps = [
+    { num: 1, label: "Terms Sent" },
+    { num: 2, label: "Driver Signed" },
+    { num: 3, label: "Money Held" },
+    { num: 4, label: "Proof Review" },
+    { num: 5, label: "Paid Out" },
+  ];
+
+  // Guided "Whose turn is it?" hint when viewing from the waiting side
+  const waitingGuide: {
+    title: string;
+    body: string;
+    switchEmail?: string;
+    switchLabel?: string;
+  } | null = (() => {
+    if (
+      viewerRole === "VENDOR" &&
+      contract.status === "PENDING_CONTRACTOR_SIGNATURE"
+    ) {
+      return {
+        title: `Waiting for ${contract.contractorUser.fullName} to sign`,
+        body: "Before you deposit any money, the driver reviews these exact terms and the required proof checklist so both sides agree upfront.",
+        switchEmail: contract.contractorUser.email,
+        switchLabel: `Switch to ${contract.contractorUser.fullName} (Driver) to sign →`,
+      };
+    }
+    if (viewerRole === "DRIVER" && contract.status === "AWAITING_FUNDING") {
+      return {
+        title: `Waiting for ${contract.vendorOrg.name} to deposit ${formatCents(contract.amountCents)}`,
+        body: "You've signed! Now the vendor locks the fare in TrustEscrow before you start driving so your pay is guaranteed.",
+        switchEmail: "sarah@metroexec.com",
+        switchLabel: "Switch to Sarah Chen (Vendor) to deposit fare →",
+      };
+    }
+    if (viewerRole === "VENDOR" && contract.status === "ACTIVE_FUNDED") {
+      return {
+        title: `Waiting for ${contract.contractorUser.fullName} to finish the trip & upload proof`,
+        body: "Your deposit is safely on hold. Once the driver submits pickup check-in, passenger code, and receipt photo, you'll be able to review and approve payment.",
+        switchEmail: contract.contractorUser.email,
+        switchLabel: `Switch to ${contract.contractorUser.fullName} (Driver) to upload proof →`,
+      };
+    }
+    if (viewerRole === "DRIVER" && contract.status === "EVIDENCE_SUBMITTED") {
+      return {
+        title: `Waiting for ${contract.vendorOrg.name} to approve your proof`,
+        body: "The vendor checks each proof item to release your pay. If they don't respond within 48 hours, TrustEscrow pays you automatically.",
+        switchEmail: "sarah@metroexec.com",
+        switchLabel: "Switch to Sarah Chen (Vendor) to approve & pay →",
+      };
+    }
+    if (viewerRole === "VENDOR" && contract.status === "REVISION_REQUESTED") {
+      return {
+        title: `Waiting for ${contract.contractorUser.fullName} to upload updated proof`,
+        body: "The 48-hour auto-pay timer is paused while the driver replaces the flagged item.",
+        switchEmail: contract.contractorUser.email,
+        switchLabel: `Switch to ${contract.contractorUser.fullName} (Driver) to fix proof →`,
+      };
+    }
+    if (viewerRole !== "ARBITER" && contract.status === "DISPUTED") {
+      return {
+        title: "A neutral Dispute Mediator is reviewing this trip",
+        body: "Payment is safely paused while the mediator reads the locked agreement, uploaded proof, and both sides' notes.",
+        switchEmail: "arbiter@trustescrow.test",
+        switchLabel: "Switch to Devon Park (Mediator) to settle dispute →",
+      };
+    }
+    return null;
+  })();
+
   return (
     <div className="space-y-6">
-      {/* Sticky Contract Header */}
+      {/* Visual 5-Step Progress Stepper */}
+      {contract.status !== "CANCELLED_BEFORE_FUNDING" && (
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm">
+          <div className="grid grid-cols-5 gap-2">
+            {progressSteps.map((s) => {
+              const done = progressStepIndex > s.num || progressStepIndex === 5;
+              const current = progressStepIndex === s.num && progressStepIndex < 5;
+              return (
+                <div key={s.num} className="flex flex-col items-center text-center">
+                  <div
+                    className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                      done
+                        ? "bg-emerald-600 text-white"
+                        : current
+                          ? "bg-slate-900 text-white ring-4 ring-slate-200"
+                          : "bg-slate-100 text-slate-400"
+                    }`}
+                  >
+                    {done ? "✓" : s.num}
+                  </div>
+                  <span
+                    className={`mt-1.5 text-[11px] font-semibold ${
+                      done
+                        ? "text-emerald-700"
+                        : current
+                          ? "text-slate-900"
+                          : "text-slate-400"
+                    }`}
+                  >
+                    {s.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Header Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -552,13 +707,13 @@ export function ContractRoomClient({
                 {formatStatusLabel(contract.status)}
               </span>
               {contract.escrowStatus === "FUNDED" && (
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
-                  {formatCents(contract.amountCents)} LOCKED IN ESCROW
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                  {formatCents(contract.amountCents)} Safely Held
                 </span>
               )}
-              {slaText && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-900">
-                  Review SLA: {slaText}
+              {timerText && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                  Auto-pays in {timerText}
                 </span>
               )}
             </div>
@@ -566,8 +721,8 @@ export function ContractRoomClient({
               {contract.title}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Vendor: <strong>{contract.vendorOrg.name}</strong> · Contractor:{" "}
-              <strong>{contract.contractorUser.fullName}</strong> · Fare:{" "}
+              Vendor: <strong>{contract.vendorOrg.name}</strong> · Driver:{" "}
+              <strong>{contract.contractorUser.fullName}</strong> · Trip Fare:{" "}
               <span className="font-mono font-bold text-slate-900">
                 {formatCents(contract.amountCents)}
               </span>
@@ -584,7 +739,7 @@ export function ContractRoomClient({
                 href={`/api/v1/contracts/${contract.id}/receipt`}
                 className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
               >
-                Download Settlement Receipt (JSON)
+                Download Receipt
               </a>
             )}
             {viewerRole === "VENDOR" && contract.status === "ACTIVE_FUNDED" && (
@@ -595,7 +750,7 @@ export function ContractRoomClient({
                   onClick={() => void handleCancelContract("MUTUAL_REFUND")}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Mutual Cancel (100% Refund)
+                  Cancel Trip (Full Refund)
                 </button>
                 <button
                   type="button"
@@ -603,7 +758,7 @@ export function ContractRoomClient({
                   onClick={() => void handleCancelContract("LATE_CANCEL_SPLIT")}
                   className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                 >
-                  Late Cancel (25% Kill Fee)
+                  Late Cancel (Pay Driver 25%)
                 </button>
               </>
             )}
@@ -617,7 +772,7 @@ export function ContractRoomClient({
                   onClick={() => void handleCancelContract("PRE_FUNDING")}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel Contract
+                  Cancel Trip
                 </button>
               )}
             {demoMode && contract.status === "EVIDENCE_SUBMITTED" && (
@@ -627,7 +782,7 @@ export function ContractRoomClient({
                 onClick={() => void handleSimulateSlaExpiry()}
                 className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
               >
-                Demo: Simulate SLA Expiry (+48h)
+                Demo: Fast-Forward 48h (Auto-Pay)
               </button>
             )}
             {viewerRole !== "ARBITER" &&
@@ -639,13 +794,13 @@ export function ContractRoomClient({
                   onClick={() => setShowDisputeForm((v) => !v)}
                   className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                 >
-                  Escalate Dispute
+                  Report a Problem
                 </button>
               )}
           </div>
         </div>
 
-        {/* Inline Status / Feedback Banner */}
+        {/* Feedback Banner */}
         {banner && (
           <div
             className={`mt-4 rounded-lg px-4 py-3 text-sm font-medium ${
@@ -658,42 +813,63 @@ export function ContractRoomClient({
           </div>
         )}
 
-        {/* Boarding PIN Banner for Demo Ergonomics */}
+        {/* Passenger Pickup Code Banner */}
         {revealedPin && contract.status === "ACTIVE_FUNDED" && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-900">
             <div>
-              <strong>Passenger Boarding PIN (Share with VIP Passenger):</strong>{" "}
+              <strong>Passenger Pickup Code:</strong>{" "}
               <span className="ml-1 rounded bg-white px-2 py-0.5 font-mono text-sm font-bold tracking-widest text-indigo-950 ring-1 ring-indigo-300">
                 {revealedPin}
               </span>
             </div>
             <span className="text-indigo-700">
-              Stored salted-hashed in DB; driver enters this on Pickup Confirmation.
+              Share this code with the passenger—the driver enters it at pickup
+              to confirm boarding.
             </span>
           </div>
         )}
 
-        {/* Primary Contextual Action Banner: Driver Sign */}
+        {/* Guided Next Step Banner when waiting on the other side */}
+        {waitingGuide && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3.5">
+            <div>
+              <div className="text-sm font-bold text-sky-950">
+                {waitingGuide.title}
+              </div>
+              <p className="mt-0.5 text-xs text-sky-900/90">
+                {waitingGuide.body}
+              </p>
+            </div>
+            {demoMode && waitingGuide.switchEmail && waitingGuide.switchLabel && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void switchDemoAccount(waitingGuide.switchEmail!)}
+                className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {waitingGuide.switchLabel}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Contextual Action: Driver Sign */}
         {viewerRole === "DRIVER" &&
           contract.status === "PENDING_CONTRACTOR_SIGNATURE" && (
             <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
               <div className="text-sm font-bold text-indigo-950">
-                Action Required: Review Frozen Terms &amp; Digitally Sign
+                Review &amp; Sign This Trip Agreement
               </div>
               <p className="mt-1 text-xs text-indigo-800">
-                Inspect the Agreement &amp; Evidentiary Checklist below. Your
-                signature binds to SHA-256 hash{" "}
-                <code className="font-mono">
-                  {contract.snapshot?.sha256Hash.slice(0, 16)}...
-                </code>
-                .
+                Check the contract terms and required proof below. Once signed,
+                the terms are locked and cannot be changed by either side.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   value={signerName}
                   onChange={(e) => setSignerName(e.target.value)}
-                  placeholder="Full Legal Name"
+                  placeholder="Your Full Name"
                   className="rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm"
                 />
                 <button
@@ -702,28 +878,27 @@ export function ContractRoomClient({
                   onClick={() => void handleDriverSign()}
                   className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50"
                 >
-                  Accept &amp; Sign Contract
+                  Agree &amp; Sign
                 </button>
               </div>
             </div>
           )}
 
-        {/* Primary Contextual Action Banner: Vendor Fund Escrow */}
+        {/* Contextual Action: Vendor Deposit */}
         {viewerRole === "VENDOR" && contract.status === "AWAITING_FUNDING" && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <div>
               <div className="text-sm font-bold text-emerald-950">
-                Driver Signed — Ready to Fund Escrow (
-                {formatCents(contract.amountCents)})
+                Driver Signed — Ready to Deposit{" "}
+                {formatCents(contract.amountCents)}
               </div>
               <p className="mt-0.5 text-xs text-emerald-800">
-                Simulated Bank Balance:{" "}
+                Your Demo Bank Balance:{" "}
                 <strong className="font-mono">
                   {formatCents(contract.vendorOrg.demoBankBalanceCents)}
                 </strong>{" "}
-                · Funding locks cash in{" "}
-                <code className="font-mono">ESCROW_HOLDING</code> and issues a
-                6-digit Passenger Boarding PIN.
+                · Your deposit stays safely on hold until the trip is finished
+                and approved.
               </p>
             </div>
             <button
@@ -732,22 +907,22 @@ export function ContractRoomClient({
               onClick={() => void handleVendorFund()}
               className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              Fund Escrow ({formatCents(contract.amountCents)})
+              Deposit {formatCents(contract.amountCents)} to Start Trip
             </button>
           </div>
         )}
 
-        {/* Optional Dispute Escalation Form */}
+        {/* Report a Problem / Dispute Form */}
         {showDisputeForm && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4">
             <div className="text-sm font-bold text-rose-900">
-              Open Formal Dispute (Freezes Escrow &amp; SLA Timer)
+              Report a Problem (Pauses Payment for Mediator Review)
             </div>
             <textarea
               rows={3}
               value={disputeDesc}
               onChange={(e) => setDisputeDesc(e.target.value)}
-              placeholder="Explain the dispute clearly for the Platform Arbiter (min 15 chars)..."
+              placeholder="Explain what happened so a neutral mediator can review both sides..."
               className="mt-2 w-full rounded-lg border border-rose-300 bg-white p-2.5 text-sm"
             />
             <div className="mt-2 flex gap-2">
@@ -757,7 +932,7 @@ export function ContractRoomClient({
                 onClick={() => void handleOpenDispute()}
                 className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800"
               >
-                Submit Dispute to Arbiter
+                Send to Mediator
               </button>
               <button
                 type="button"
@@ -775,11 +950,11 @@ export function ContractRoomClient({
       <div className="flex flex-wrap gap-1 border-b border-slate-200">
         {(
           [
-            ["checklist", "1. Evidentiary Checklist & Review"],
-            ["agreement", "2. Frozen Agreement"],
-            ["ledger", `3. Double-Entry Ledger (${contract.ledgerTransactions.length})`],
-            ["dispute", `4. Dispute & Arbiter (${contract.disputes.length})`],
-            ["audit", `5. Hash-Chained Audit (${contract.auditEvents.length})`],
+            ["checklist", "1. Proof & Approval"],
+            ["agreement", "2. Contract Terms"],
+            ["ledger", `3. Payment History (${contract.ledgerTransactions.length})`],
+            ["dispute", `4. Dispute (${contract.disputes.length})`],
+            ["audit", `5. Activity Log (${contract.auditEvents.length})`],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
           <button
@@ -797,14 +972,21 @@ export function ContractRoomClient({
         ))}
       </div>
 
-      {/* TAB 1: Evidentiary Checklist & Dual-Party Acceptance */}
+      {/* TAB 1: Proof & Approval */}
       {tab === "checklist" && (
         <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-100/70 px-4 py-3 text-xs text-slate-600">
+            <strong className="text-slate-800">How Proof &amp; Approval works:</strong>{" "}
+            Money only moves after both sides agree. The driver completes each
+            required proof step below, then the vendor reviews and approves each
+            item to release payment.
+          </div>
+
           {contract.escrowStatus === "UNFUNDED" && viewerRole === "DRIVER" && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
-              Evidence uploads stay locked until the vendor funds escrow. Do not
-              dispatch before seeing the green{" "}
-              <strong>LOCKED IN ESCROW</strong> guarantee.
+              Wait to start this trip until the vendor deposits the fare. You
+              will see a green <strong>Safely Held</strong> badge above once
+              your pay is locked in.
             </div>
           )}
 
@@ -840,11 +1022,11 @@ export function ContractRoomClient({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-slate-400">
-                        #{index + 1} · {item.stage}
+                      <span className="text-xs font-bold text-slate-400">
+                        Step {index + 1} · {formatStage(item.stage)}
                       </span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">
-                        {item.requirementType}
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {formatRequirementType(item.requirementType)}
                       </span>
                     </div>
                     <h3 className="mt-1 text-base font-bold text-slate-900">
@@ -857,64 +1039,72 @@ export function ContractRoomClient({
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass(latestSub.reviewStatus)}`}
                     >
-                      v{latestSub.submissionRound} · {latestSub.reviewStatus}
+                      {latestSub.submissionRound > 1
+                        ? `Updated · ${formatReviewStatus(latestSub.reviewStatus)}`
+                        : formatReviewStatus(latestSub.reviewStatus)}
                     </span>
                   ) : (
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                      Pending Proof
+                      Not Submitted Yet
                     </span>
                   )}
                 </div>
 
-                {/* Existing Submission Display */}
+                {/* Submitted Proof Summary */}
                 {latestSub && (
                   <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
                     {latestSub.latitude !== null && (
-                      <div className="font-mono">
-                        GPS: {latestSub.latitude.toFixed(4)},{" "}
-                        {latestSub.longitude?.toFixed(4)} ·{" "}
-                        {String(meta.advisoryLabel ?? "Coordinates verified")}
+                      <div>
+                        ✓ Checked in at{" "}
+                        <span className="font-mono">
+                          {latestSub.latitude.toFixed(4)},{" "}
+                          {latestSub.longitude?.toFixed(4)}
+                        </span>{" "}
+                        {meta.advisoryLabel
+                          ? `· ${String(meta.advisoryLabel)}`
+                          : "· Location confirmed"}
                       </div>
                     )}
                     {latestSub.pinVerified && (
                       <div className="font-semibold text-emerald-700">
-                        ✓ Cryptographic 6-Digit Passenger Boarding PIN Verified
+                        ✓ Passenger pickup code verified
+                      </div>
+                    )}
+                    {latestSub.pinVerified === false && (
+                      <div className="font-semibold text-emerald-700">
+                        ✓ Passenger signature collected on screen
                       </div>
                     )}
                     {latestSub.fileOriginalName && (
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          File: <strong>{latestSub.fileOriginalName}</strong>{" "}
-                          {latestSub.fileSha256 && (
-                            <span className="font-mono text-[11px] text-slate-500">
-                              SHA-256: {latestSub.fileSha256.slice(0, 16)}...
-                            </span>
-                          )}
+                          ✓ Uploaded file:{" "}
+                          <strong>{latestSub.fileOriginalName}</strong>
                         </div>
                         {latestSub.fileStorageKey && (
                           <a
                             href={`/api/v1/evidence/${latestSub.id}/download`}
                             className="font-semibold text-indigo-700 hover:underline"
                           >
-                            Download Proof
+                            View / Download File
                           </a>
                         )}
                       </div>
                     )}
                     {latestSub.attestationAccepted && (
                       <div className="text-emerald-800">
-                        ✓ Attested: &ldquo;{latestSub.attestationText}&rdquo;
+                        ✓ Driver confirmed: &ldquo;{latestSub.attestationText}&rdquo;
                       </div>
                     )}
                     {flags.length > 0 && (
-                      <div className="mt-2 rounded bg-rose-50 px-2.5 py-1 font-mono text-[11px] font-bold text-rose-700">
-                        Integrity Flag(s): {flags.join(", ")}
+                      <div className="mt-2 rounded bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700">
+                        {flags.map(formatIntegrityFlag).join(" · ")}
                       </div>
                     )}
                     {latestSub.reviewNote && (
                       <div className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
                         <strong>
-                          Vendor Flag ({latestSub.reviewReasonCode}):
+                          Vendor Note ({formatReasonCode(latestSub.reviewReasonCode)}):
                         </strong>{" "}
                         {latestSub.reviewNote}
                       </div>
@@ -922,7 +1112,7 @@ export function ContractRoomClient({
                   </div>
                 )}
 
-                {/* Driver Interactive Capture Controls */}
+                {/* Driver Upload Controls */}
                 {canDriverUpload && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                     {item.requirementType === "GPS_TIMESTAMP" && (
@@ -934,7 +1124,7 @@ export function ContractRoomClient({
                         }
                         className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                       >
-                        Capture GPS Check-In (Demo Coords)
+                        Check In Here (Demo Location)
                       </button>
                     )}
 
@@ -946,8 +1136,8 @@ export function ContractRoomClient({
                             maxLength={6}
                             placeholder={
                               revealedPin
-                                ? `PIN e.g. ${revealedPin}`
-                                : "6-digit PIN"
+                                ? `Enter code (e.g. ${revealedPin})`
+                                : "6-digit pickup code"
                             }
                             value={pinInputs[item.id] ?? ""}
                             onChange={(e) =>
@@ -956,7 +1146,7 @@ export function ContractRoomClient({
                                 [item.id]: e.target.value,
                               }))
                             }
-                            className="w-36 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
+                            className="w-44 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
                           />
                           <button
                             type="button"
@@ -964,7 +1154,7 @@ export function ContractRoomClient({
                             onClick={() => void handlePinVerify(item.id)}
                             className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                           >
-                            Verify Boarding PIN
+                            Confirm Code
                           </button>
                           <button
                             type="button"
@@ -976,14 +1166,14 @@ export function ContractRoomClient({
                             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
                             {signatureModeItemId === item.id
-                              ? "Hide Signature Pad"
-                              : "Use Passenger Signature Fallback"}
+                              ? "Hide Signature Box"
+                              : "Or Have Passenger Sign"}
                           </button>
                         </div>
                         {signatureModeItemId === item.id && (
                           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                            <div className="mb-1.5 text-[11px] font-semibold text-slate-600">
-                              Passenger On-Screen Signature Canvas (draw below)
+                            <div className="mb-1.5 text-xs font-medium text-slate-600">
+                              Ask the passenger to sign inside the box below:
                             </div>
                             <canvas
                               ref={canvasRef}
@@ -1030,7 +1220,7 @@ export function ContractRoomClient({
                                 onClick={() => void handleSignatureSubmit(item.id)}
                                 className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
                               >
-                                Save Passenger Signature
+                                Save Signature
                               </button>
                               <button
                                 type="button"
@@ -1059,7 +1249,7 @@ export function ContractRoomClient({
                       item.requirementType === "RECEIPT_DOCUMENT") && (
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50">
-                          Upload File (JPG/PNG/PDF)
+                          Choose Photo or PDF
                           <input
                             type="file"
                             className="hidden"
@@ -1078,7 +1268,7 @@ export function ContractRoomClient({
                             }
                             className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                           >
-                            1-Click Demo Receipt JPEG
+                            Use Sample Receipt Photo
                           </button>
                         )}
                       </div>
@@ -1091,13 +1281,13 @@ export function ContractRoomClient({
                         onClick={() => void handleAttestationCheck(item.id)}
                         className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                       >
-                        ✓ Confirm &amp; Sign Post-Trip Attestation
+                        ✓ Confirm Trip Completed
                       </button>
                     )}
                   </div>
                 )}
 
-                {/* Vendor Item-by-Item Adjudication Controls */}
+                {/* Vendor Review Controls */}
                 {canVendorReview && latestSub && (
                   <div className="mt-3 border-t border-slate-100 pt-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1107,7 +1297,7 @@ export function ContractRoomClient({
                         onClick={() => void handleApproveItem(latestSub.id)}
                         className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                       >
-                        ✓ Approve Item
+                        ✓ Approve
                       </button>
                       <button
                         type="button"
@@ -1118,7 +1308,7 @@ export function ContractRoomClient({
                         }
                         className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                       >
-                        Flag for Revision
+                        Ask for Update
                       </button>
                     </div>
                     {flaggingItemId === latestSub.id && (
@@ -1132,7 +1322,7 @@ export function ContractRoomClient({
                               [latestSub.id]: e.target.value,
                             }))
                           }
-                          placeholder="Reason for flagging (min 10 chars)..."
+                          placeholder="Tell the driver what needs to be fixed..."
                           className="flex-1 rounded-lg border border-amber-300 px-3 py-1.5 text-xs"
                         />
                         <button
@@ -1141,7 +1331,7 @@ export function ContractRoomClient({
                           onClick={() => void handleFlagItem(latestSub.id)}
                           className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"
                         >
-                          Save Flag
+                          Save Note
                         </button>
                       </div>
                     )}
@@ -1151,17 +1341,18 @@ export function ContractRoomClient({
             );
           })}
 
-          {/* Bottom Bar: Driver Submit & Attest (Party 1) */}
+          {/* Bottom Bar: Driver Submit */}
           {viewerRole === "DRIVER" &&
             ["ACTIVE_FUNDED", "REVISION_REQUESTED"].includes(contract.status) && (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-300 bg-slate-900 p-5 text-white">
                 <div>
                   <div className="text-sm font-bold">
-                    Party 1 Completion Attestation
+                    Ready to Submit Your Proof?
                   </div>
                   <p className="text-xs text-slate-300">
-                    Once all required proofs are uploaded, submit your attested
-                    package to start the vendor&apos;s 48-hour review SLA.
+                    Once every required step above is complete, send it to the
+                    vendor for approval. If they don&apos;t respond within 48
+                    hours, you get paid automatically.
                   </p>
                 </div>
                 <button
@@ -1170,25 +1361,25 @@ export function ContractRoomClient({
                   onClick={() => void handleSubmitBundle()}
                   className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                 >
-                  Submit Evidence &amp; Attest Completion
+                  Submit All Proof for Approval
                 </button>
               </div>
             )}
 
-          {/* Bottom Bar: Vendor Dual-Party Release OR Revision Request (Party 2) */}
+          {/* Bottom Bar: Vendor Approve & Pay */}
           {viewerRole === "VENDOR" &&
             contract.status === "EVIDENCE_SUBMITTED" && (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-300 bg-slate-900 p-5 text-white">
                 <div>
                   <div className="text-sm font-bold">
-                    Party 2 Final Acceptance &amp; Escrow Release
+                    Approve Proof &amp; Pay Driver
                   </div>
                   <p className="text-xs text-slate-300">
                     {allApproved
-                      ? "All required items approved! Ready to release funds atomically."
+                      ? "Every required item is approved—ready to release payment to the driver."
                       : anyFlagged
-                        ? "Flagged items detected. Send a revision request to the driver."
-                        : "Approve every required item above to unlock escrow release."}
+                        ? "You flagged an item above. Send the update request to the driver."
+                        : "Approve each required item above to unlock payment release."}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -1199,8 +1390,8 @@ export function ContractRoomClient({
                       onClick={() => void handleRequestRevision()}
                       className="rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300"
                     >
-                      Send Revision Request (Round{" "}
-                      {contract.currentSubmissionRound}/
+                      Ask Driver for Updates (Try{" "}
+                      {contract.currentSubmissionRound} of{" "}
                       {contract.maxRevisionRounds})
                     </button>
                   )}
@@ -1210,8 +1401,7 @@ export function ContractRoomClient({
                     onClick={() => void handleFinalRelease()}
                     className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Accept Fulfillment &amp; Release{" "}
-                    {formatCents(contract.amountCents)}
+                    Approve &amp; Pay {formatCents(contract.amountCents)}
                   </button>
                 </div>
               </div>
@@ -1219,36 +1409,42 @@ export function ContractRoomClient({
         </div>
       )}
 
-      {/* TAB 2: Frozen Contract Agreement */}
+      {/* TAB 2: Contract Terms */}
       {tab === "agreement" && (
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
-            <h2 className="text-lg font-bold text-slate-900">
-              Immutable Frozen Contract Snapshot
-            </h2>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Locked Trip Agreement
+              </h2>
+              <p className="text-xs text-slate-500">
+                Saved at the time this trip was sent—neither side can alter
+                these terms after signing.
+              </p>
+            </div>
             {contract.snapshot && (
-              <span className="rounded bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700">
-                SHA-256: {contract.snapshot.sha256Hash}
+              <span className="rounded bg-slate-100 px-2.5 py-1 font-mono text-[11px] text-slate-600">
+                Verification ID: {contract.snapshot.sha256Hash.slice(0, 12)}…
               </span>
             )}
           </div>
           <pre className="mt-4 whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800">
-            {contract.snapshot?.renderedBodyMarkdown ?? "No snapshot frozen yet."}
+            {contract.snapshot?.renderedBodyMarkdown ?? "No terms saved yet."}
           </pre>
         </div>
       )}
 
-      {/* TAB 3: Double-Entry Escrow Ledger */}
+      {/* TAB 3: Payment History */}
       {tab === "ledger" && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-5 py-4">
             <h2 className="text-base font-bold text-slate-900">
-              Contract Double-Entry Journal Entries
+              Payment History for This Trip
             </h2>
           </div>
           {contract.ledgerTransactions.length === 0 ? (
             <div className="p-6 text-sm text-slate-500">
-              No ledger postings yet—escrow has not been funded.
+              No payments yet—the vendor hasn&apos;t deposited the trip fare yet.
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
@@ -1256,9 +1452,9 @@ export function ContractRoomClient({
                 <div key={tx.id} className="p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold text-slate-900">
-                      {tx.transactionType} — {tx.description}
+                      {formatLedgerTxType(tx.transactionType)}
                     </span>
-                    <span className="font-mono text-xs text-slate-500">
+                    <span className="text-xs text-slate-500">
                       {new Date(tx.postedAt).toLocaleString()}
                     </span>
                   </div>
@@ -1266,9 +1462,9 @@ export function ContractRoomClient({
                     {tx.entries.map((e, i) => (
                       <div
                         key={i}
-                        className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 font-mono text-xs"
+                        className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 text-xs"
                       >
-                        <span>
+                        <span className="text-slate-700">
                           <strong
                             className={
                               e.direction === "DEBIT"
@@ -1276,11 +1472,11 @@ export function ContractRoomClient({
                                 : "text-emerald-700"
                             }
                           >
-                            {e.direction}
+                            {e.direction === "DEBIT" ? "From" : "To"}
                           </strong>{" "}
-                          {e.accountCode}
+                          {formatAccountCode(e.accountCode)}
                         </span>
-                        <span className="font-bold">
+                        <span className="font-mono font-bold text-slate-900">
                           {formatCents(e.amountCents)}
                         </span>
                       </div>
@@ -1293,18 +1489,18 @@ export function ContractRoomClient({
         </div>
       )}
 
-      {/* TAB 4: Dispute & Arbiter Resolution */}
+      {/* TAB 4: Dispute */}
       {tab === "dispute" && (
         <div className="space-y-4">
           {!activeDispute ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
-              No disputes have been opened on this contract.
+              No problems have been reported on this trip.
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-slate-900">
-                  Dispute — {activeDispute.reasonCode}
+                  Dispute — {formatReasonCode(activeDispute.reasonCode)}
                 </h2>
                 <span
                   className={`rounded-full px-3 py-0.5 text-xs font-semibold ${statusBadgeClass(
@@ -1313,7 +1509,9 @@ export function ContractRoomClient({
                       : "DISPUTED"
                   )}`}
                 >
-                  {activeDispute.status}
+                  {activeDispute.status === "RESOLVED"
+                    ? "Resolved"
+                    : "Under Review"}
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-700">
@@ -1323,19 +1521,18 @@ export function ContractRoomClient({
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
                   <div className="font-bold uppercase text-slate-500">
-                    Vendor Statement ({contract.vendorOrg.name})
+                    Vendor&apos;s Side ({contract.vendorOrg.name})
                   </div>
                   <p className="mt-1.5 text-slate-800">
-                    {activeDispute.vendorStatement ?? "No statement submitted."}
+                    {activeDispute.vendorStatement ?? "No note submitted."}
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
                   <div className="font-bold uppercase text-slate-500">
-                    Contractor Statement ({contract.contractorUser.fullName})
+                    Driver&apos;s Side ({contract.contractorUser.fullName})
                   </div>
                   <p className="mt-1.5 text-slate-800">
-                    {activeDispute.contractorStatement ??
-                      "No statement submitted."}
+                    {activeDispute.contractorStatement ?? "No note submitted."}
                   </p>
                 </div>
               </div>
@@ -1343,31 +1540,32 @@ export function ContractRoomClient({
               {activeDispute.status === "RESOLVED" && (
                 <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
                   <div className="font-bold">
-                    Binding Arbiter Ruling: {activeDispute.resolutionType}
+                    Mediator Decision:{" "}
+                    {formatResolutionType(activeDispute.resolutionType)}
                   </div>
                   <p className="mt-1 text-xs">{activeDispute.resolutionSummary}</p>
                   <div className="mt-2 font-mono text-xs font-bold">
-                    Contractor Award:{" "}
+                    Paid to Driver:{" "}
                     {formatCents(activeDispute.contractorAwardGrossCents ?? 0)}{" "}
-                    · Vendor Refund:{" "}
+                    · Refunded to Vendor:{" "}
                     {formatCents(activeDispute.vendorRefundCents ?? 0)}
                   </div>
                 </div>
               )}
 
-              {/* Interactive Arbiter Adjudication Panel */}
+              {/* Mediator Decision Panel */}
               {viewerRole === "ARBITER" &&
                 activeDispute.status !== "RESOLVED" && (
                   <div className="mt-6 rounded-xl border border-slate-300 bg-slate-50 p-5">
                     <h3 className="text-base font-bold text-slate-900">
-                      Platform Arbiter Binding Ruling Panel
+                      Mediator Decision
                     </h3>
                     <div className="mt-3 flex flex-wrap gap-3 text-sm">
                       {(
                         [
-                          ["FULL_RELEASE", "Release 100% to Driver"],
-                          ["SPLIT", "Custom Split Settlement"],
-                          ["FULL_REFUND", "Refund 100% to Vendor"],
+                          ["FULL_RELEASE", "Pay Driver 100%"],
+                          ["SPLIT", "Split the Fare"],
+                          ["FULL_REFUND", "Refund Vendor 100%"],
                         ] as const
                       ).map(([val, label]) => (
                         <label
@@ -1388,7 +1586,7 @@ export function ContractRoomClient({
                       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
                         <div>
                           <label className="block font-semibold text-slate-700">
-                            Award to Driver (USD)
+                            Amount Paid to Driver (USD)
                           </label>
                           <input
                             type="text"
@@ -1400,7 +1598,7 @@ export function ContractRoomClient({
                           />
                         </div>
                         <div className="pt-4 font-mono text-slate-700">
-                          Refund to Vendor:{" "}
+                          Refunded to Vendor:{" "}
                           <strong>
                             {formatCents(
                               Math.max(
@@ -1429,7 +1627,7 @@ export function ContractRoomClient({
                       onClick={() => void handleArbiterResolve(activeDispute.id)}
                       className="mt-3 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                     >
-                      Execute Binding Ruling &amp; Settle Escrow
+                      Confirm Decision &amp; Settle Funds
                     </button>
                   </div>
                 )}
@@ -1438,17 +1636,17 @@ export function ContractRoomClient({
         </div>
       )}
 
-      {/* TAB 5: Hash-Chained Audit Log */}
+      {/* TAB 5: Activity Log */}
       {tab === "audit" && (
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Tamper-Evident SHA-256 Hash-Chained Audit Log
+                Verified Activity Log
               </h2>
               <p className="text-xs text-slate-600">
-                Every lifecycle transition, signature, evidence upload, and
-                escrow settlement links cryptographically to the prior event.
+                Every signature, deposit, uploaded proof, and payout is
+                permanently recorded so neither side can tamper with the history.
               </p>
             </div>
             <button
@@ -1457,21 +1655,21 @@ export function ContractRoomClient({
               onClick={() => void handleVerifyAuditChain()}
               className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              Verify Hash Chain &amp; Files
+              Verify Records
             </button>
           </div>
 
           {auditVerify && (
             <div
-              className={`mt-4 rounded-lg px-4 py-3 font-mono text-xs font-semibold ${
+              className={`mt-4 rounded-lg px-4 py-3 text-xs font-semibold ${
                 auditVerify.valid
                   ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
                   : "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
               }`}
             >
               {auditVerify.valid
-                ? `✓ CRYPTOGRAPHICALLY VALID — ${auditVerify.checkedEvents} chained events and ${auditVerify.checkedFiles} stored files verified intact.`
-                : `✗ TAMPER DETECTED — ${auditVerify.reason}`}
+                ? `✓ All ${auditVerify.checkedEvents} activity entries and ${auditVerify.checkedFiles} uploaded file(s) are intact and verified.`
+                : `✗ Record verification issue: ${auditVerify.reason}`}
             </div>
           )}
 
@@ -1480,23 +1678,17 @@ export function ContractRoomClient({
               <div key={ev.id} className="py-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-mono font-bold text-slate-500">
+                    <span className="font-mono font-bold text-slate-400">
                       #{ev.seq}
                     </span>{" "}
-                    <span className="font-bold text-slate-900">{ev.action}</span>
-                    {ev.fromState && ev.toState && (
-                      <span className="ml-2 font-mono text-[11px] text-slate-600">
-                        {ev.fromState} → {ev.toState}
-                      </span>
-                    )}
+                    <span className="font-semibold text-slate-900">
+                      {formatAuditAction(ev.action)}
+                    </span>
                   </div>
-                  <span className="font-mono text-slate-500">
-                    {ev.actorName ?? ev.actorType} ·{" "}
+                  <span className="text-slate-500">
+                    {ev.actorName ?? "Automatic System"} ·{" "}
                     {new Date(ev.createdAt).toLocaleString()}
                   </span>
-                </div>
-                <div className="mt-1 font-mono text-[10px] text-slate-400">
-                  hash: {ev.eventHash}
                 </div>
               </div>
             ))}

@@ -7,42 +7,42 @@ const PERSONA_CARDS = [
   {
     email: "sarah@metroexec.com",
     name: "Sarah Chen",
-    role: "Vendor Admin · MetroExec Travel",
+    role: "Vendor · MetroExec Travel",
     dest: "/vendor",
     badge: "VENDOR",
     badgeStyle: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
     summary:
-      "Author boilerplate contract templates & evidentiary rules, fund escrow from your simulated bank ($5,000), review submitted driver proofs, and release payouts.",
+      "Create trip contract templates, deposit trip fares from your $5,000 demo bank, check submitted driver proof, and release payouts.",
   },
   {
     email: "marcus@driver.test",
     name: "Marcus Vance",
-    role: "Independent Chauffeur · S580",
+    role: "Driver · Mercedes-Benz S580",
     dest: "/driver",
     badge: "DRIVER",
     badgeStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
     summary:
-      "Sign frozen contract MX-1001, capture GPS/PIN/photo proofs on funded trip MX-1002, fix blurry receipt v2 on MX-1004, and withdraw payouts to your demo bank.",
+      "Review and sign trip MX-1001, upload pickup check-in & receipt proof on funded trip MX-1002, fix a blurry receipt on MX-1004, and cash out to your demo bank.",
   },
   {
     email: "elena@driver.test",
     name: "Elena Rostova",
-    role: "Independent Chauffeur · Escalade",
+    role: "Driver · Cadillac Escalade",
     dest: "/driver",
     badge: "DRIVER",
     badgeStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
     summary:
-      "Track submitted trip MX-1003 (awaiting 48h SLA review) and follow disputed Teterboro FBO trip MX-1005.",
+      "Follow submitted trip MX-1003 (waiting for vendor approval) and track disputed airport trip MX-1005.",
   },
   {
     email: "arbiter@trustescrow.test",
     name: "Devon Park",
-    role: "Platform Arbiter · TrustEscrow",
+    role: "Dispute Mediator · TrustEscrow",
     dest: "/arbiter",
-    badge: "ARBITER",
+    badge: "MEDIATOR",
     badgeStyle: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
     summary:
-      "Inspect disputed trip MX-1005 (frozen contract, evidence, and party statements) and execute an atomic Full Release, Custom Split, or Full Refund ruling.",
+      "Review disputed trip MX-1005 (contract terms, uploaded proof, and both sides' notes) and decide whether to pay the driver, refund the vendor, or split the fare.",
   },
 ];
 
@@ -97,8 +97,8 @@ export function DemoPersonaCards() {
             className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
           >
             {loadingEmail === card.email
-              ? "Launching..."
-              : `Enter as ${card.name}`}
+              ? "Opening..."
+              : `Try as ${card.name}`}
           </button>
         </div>
       ))}

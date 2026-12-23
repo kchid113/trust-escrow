@@ -45,10 +45,10 @@ export function DriverRosterClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setMsg(data.error?.message ?? "Failed to create invite");
+        setMsg(data.error?.message ?? "Could not send invite");
       } else {
         setMsg(
-          `Invite created for ${driverEmail}! Share ${sharePath} or code ${inviteCode}.`
+          `Invite sent for ${driverEmail}! Share ${sharePath} or code ${inviteCode}.`
         );
         setDriverEmail("");
         router.refresh();
@@ -63,11 +63,10 @@ export function DriverRosterClient({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {orgName} — Connected Driver Roster
+            {orgName} — Your Drivers
           </h1>
           <p className="text-sm text-slate-600">
-            Onboard independent contractors via your invite link so you can issue
-            escrowed trip contracts.
+            Invite drivers using your link or code so you can assign them trips.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -75,7 +74,7 @@ export function DriverRosterClient({
             href={sharePath}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
-            Open {sharePath}
+            Preview Invite Page
           </Link>
           <button
             type="button"
@@ -88,7 +87,7 @@ export function DriverRosterClient({
             }}
             className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
           >
-            {copied ? "✓ Link Copied" : "Copy Invite Link"}
+            {copied ? "✓ Link Copied" : "Copy Driver Invite Link"}
           </button>
         </div>
       </div>
@@ -98,7 +97,7 @@ export function DriverRosterClient({
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <div className="text-sm font-bold text-slate-900">
-          Invite Independent Driver by Email
+          Invite a New Driver by Email
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <input
@@ -114,7 +113,7 @@ export function DriverRosterClient({
             disabled={busy}
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            {busy ? "Inviting..." : "Send Invite"}
+            {busy ? "Sending..." : "Send Invite"}
           </button>
         </div>
         {msg && <p className="mt-2 text-xs font-medium text-emerald-700">{msg}</p>}
@@ -124,12 +123,12 @@ export function DriverRosterClient({
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-5 py-3">Contractor</th>
+              <th className="px-5 py-3">Driver</th>
               <th className="px-5 py-3">Vehicle</th>
-              <th className="px-5 py-3">Connection</th>
-              <th className="px-5 py-3">Payout Rail</th>
-              <th className="px-5 py-3">Contracts</th>
-              <th className="px-5 py-3 text-right">Released Volume</th>
+              <th className="px-5 py-3">Status</th>
+              <th className="px-5 py-3">Payout Ready</th>
+              <th className="px-5 py-3">Trips</th>
+              <th className="px-5 py-3 text-right">Total Paid</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -137,7 +136,7 @@ export function DriverRosterClient({
               <tr key={r.id}>
                 <td className="px-5 py-3.5">
                   <div className="font-semibold text-slate-900">
-                    {r.contractorName ?? "Pending Registration"}
+                    {r.contractorName ?? "Waiting for Driver to Join"}
                   </div>
                   <div className="text-xs text-slate-500">{r.inviteEmail}</div>
                 </td>
@@ -152,11 +151,11 @@ export function DriverRosterClient({
                         : "bg-amber-50 text-amber-800"
                     }`}
                   >
-                    {r.status}
+                    {r.status === "ACTIVE" ? "Connected" : "Invited"}
                   </span>
                 </td>
-                <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
-                  {r.payoutOnboardingStatus}
+                <td className="px-5 py-3.5 text-xs font-medium text-emerald-700">
+                  {r.payoutOnboardingStatus === "VERIFIED" ? "✓ Ready" : "Pending"}
                 </td>
                 <td className="px-5 py-3.5 font-mono text-xs">{r.contractCount}</td>
                 <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900">

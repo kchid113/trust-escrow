@@ -7,6 +7,22 @@ A **B2C vendor-to-contractor escrow platform** that solves bilateral payment tru
 
 ---
 
+## Quick Start (Run Locally in 30 Seconds)
+
+```bash
+git clone https://github.com/kchid113/trust-escrow.git
+cd trust-escrow
+cp .env.example .env
+npm install
+npx prisma migrate dev
+npm run db:seed
+npm run dev
+```
+
+Open **http://localhost:3000** in your browser and follow the **2-Minute Guided Walkthrough** on the home page (everything runs locally with fake demo money—use the top bar or in-trip guided buttons to switch between Vendor, Driver, and Dispute Mediator).
+
+---
+
 ## How It Works
 
 ```mermaid
