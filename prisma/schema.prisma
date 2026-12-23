@@ -1,0 +1,588 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // PG_MIGRATION: "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. IDENTITY, ORGANIZATIONS & VENDOR-CONTRACTOR CONNECTIONS
+// ============================================================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String?
+  fullName     String
+  phone        String?
+  vehicleInfo  String?
+  // Allowed: "USER" | "ARBITER" | "PLATFORM_ADMIN"
+  // PG_MIGRATION: enum PlatformRole
+  platformRole         String   @default("USER")
+  status               String   @default("ACTIVE") // "ACTIVE" | "SUSPENDED"
+  demoBankBalanceCents Int      @default(0) // Local simulated bank account balance for demo payouts
+  createdAt            DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships             OrganizationMember[]
+  contractorConnections   VendorContractorConnection[] @relation("ContractorUserConnections")
+  invitedConnections      VendorContractorConnection[] @relation("InvitedByUserConnections")
+  createdTemplates        ContractTemplate[]           @relation("TemplateCreatedBy")
+  createdTemplateVersions ContractTemplateVersion[]    @relation("TemplateVersionCreatedBy")
+  createdContracts        Contract[]                   @relation("ContractCreatedBy")
+  contractorContracts     Contract[]                   @relation("ContractContractor")
+  submittedEvidence       EvidenceSubmission[]         @relation("EvidenceSubmittedBy")
+  reviewedEvidence        EvidenceSubmission[]         @relation("EvidenceReviewedBy")
+  revisionRequests        RevisionRequest[]            @relation("RevisionRequestedBy")
+  acceptances             DualPartyAcceptance[]        @relation("AcceptanceUser")
+  disputesOpened          Dispute[]                    @relation("DisputeOpenedBy")
+  disputesArbitrated      Dispute[]                    @relation("DisputeArbiter")
+  ledgerAccounts          LedgerAccount[]              @relation("LedgerAccountOwnerUser")
+  auditEvents             AuditEvent[]                 @relation("AuditActor")
+
+  @@index([platformRole])
+}
+
+model Organization {
+  id                    String   @id @default(cuid())
+  name                  String
+  slug                  String   @unique
+  inviteCode            String   @unique
+  taxIdLast4            String?
+  defaultCurrency       String   @default("USD")
+  defaultPlatformFeeBps Int      @default(0) // 0 bps default; e.g. 500 = 5.00%
+  externalCustomerRef   String?
+  demoBankBalanceCents  Int      @default(500000) // Local simulated bank account ($5,000.00 default)
+  status                String   @default("ACTIVE") // "ACTIVE" | "SUSPENDED"
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  members                    OrganizationMember[]
+  connections                VendorContractorConnection[]
+  contractTemplates          ContractTemplate[]
+  evidentiaryRequirementDefs EvidentiaryRequirementDef[]
+  contracts                  Contract[]
+  ledgerAccounts             LedgerAccount[]
+  auditEvents                AuditEvent[]
+}
+
+model OrganizationMember {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  // Allowed: "OWNER" | "ADMIN" | "REVIEWER" | "FINANCE"
+  role           String   @default("ADMIN")
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model VendorContractorConnection {
+  id                       String    @id @default(cuid())
+  vendorOrgId              String
+  contractorUserId         String?
+  invitedByUserId          String
+  inviteEmail              String
+  inviteTokenHash          String    @unique
+  inviteExpiresAt          DateTime?
+  // Allowed: "INVITED" | "ACTIVE" | "SUSPENDED" | "REVOKED"
+  status                   String    @default("INVITED")
+  // Allowed: "NOT_STARTED" | "PENDING_KYC" | "VERIFIED" | "RESTRICTED"
+  payoutOnboardingStatus   String    @default("VERIFIED")
+  externalPayoutAccountRef String?
+  acceptedAt               DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  vendorOrg      Organization @relation(fields: [vendorOrgId], references: [id], onDelete: Restrict)
+  contractorUser User?        @relation("ContractorUserConnections", fields: [contractorUserId], references: [id], onDelete: Restrict)
+  invitedByUser  User         @relation("InvitedByUserConnections", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  contracts      Contract[]
+
+  @@unique([vendorOrgId, inviteEmail])
+  @@index([vendorOrgId, status])
+  @@index([contractorUserId, status])
+}
+
+// ============================================================================
+// 2. VERSIONED CONTRACT TEMPLATES & EVIDENTIARY REQUIREMENT DEFINITIONS
+// ============================================================================
+
+model ContractTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  createdByUserId String
+  name            String
+  slug            String
+  category        String   @default("DRIVER_TRAVEL")
+  description     String?
+  activeVersionId String?  @unique
+  isArchived      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization  Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdByUser User                      @relation("TemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  activeVersion ContractTemplateVersion?  @relation("ActiveTemplateVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  versions      ContractTemplateVersion[] @relation("TemplateVersions")
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, isArchived])
+}
+
+model ContractTemplateVersion {
+  id                       String    @id @default(cuid())
+  templateId               String
+  versionNumber            Int
+  createdByUserId          String
+  title                    String
+  bodyMarkdown             String
+  placeholderSchemaJson    String    @default("[]")
+  defaultReviewWindowHours Int       @default(48)
+  defaultMaxRevisions      Int       @default(2)
+  defaultAutoRelease       Boolean   @default(true)
+  contentHash              String
+  isPublished              Boolean   @default(false)
+  publishedAt              DateTime?
+  createdAt                DateTime  @default(now())
+
+  template          ContractTemplate            @relation("TemplateVersions", fields: [templateId], references: [id], onDelete: Restrict)
+  activeForTemplate ContractTemplate?           @relation("ActiveTemplateVersion")
+  createdByUser     User                        @relation("TemplateVersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  requirementDefs   EvidentiaryRequirementDef[]
+  contracts         Contract[]
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, isPublished])
+}
+
+model EvidentiaryRequirementDef {
+  id                String   @id @default(cuid())
+  organizationId    String
+  templateVersionId String?
+  code              String
+  label             String
+  instructions      String
+  // Allowed: "PICKUP" | "IN_TRANSIT" | "DROPOFF" | "POST_TRIP"
+  stage             String   @default("DROPOFF")
+  // Allowed: "PHOTO" | "GPS_TIMESTAMP" | "SIGNATURE_PIN" | "RECEIPT_DOCUMENT" | "ATTESTATION"
+  requirementType   String
+  isRequired        Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  configJson        String   @default("{}")
+  isArchived        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  templateVersion ContractTemplateVersion?  @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+  contractItems   ContractEvidentiaryItem[]
+
+  @@index([organizationId, templateVersionId])
+  @@index([templateVersionId, sortOrder])
+}
+
+// ============================================================================
+// 3. CONCRETE CONTRACTS, IMMUTABLE SNAPSHOTS & CHECKLIST ITEMS
+// ============================================================================
+
+model Contract {
+  id                String    @id @default(cuid())
+  contractNumber    String    @unique
+  vendorOrgId       String
+  connectionId      String
+  contractorUserId  String
+  createdByUserId   String
+  templateVersionId String
+  title             String
+
+  // Canonical FSM states:
+  // "DRAFT" | "PENDING_CONTRACTOR_SIGNATURE" | "AWAITING_FUNDING" | "FUNDING_IN_PROGRESS" |
+  // "ACTIVE_FUNDED" | "EVIDENCE_SUBMITTED" | "REVISION_REQUESTED" | "DISPUTED" |
+  // "COMPLETED_RELEASED" | "RESOLVED_SPLIT" | "REFUNDED_TO_VENDOR" | "CANCELLED_BEFORE_FUNDING"
+  status            String    @default("DRAFT")
+
+  // Synchronized Escrow financial state:
+  // "UNFUNDED" | "FUNDING_PENDING" | "FUNDED" | "RELEASED" | "SPLIT_SETTLED" | "REFUNDED"
+  escrowStatus      String    @default("UNFUNDED")
+
+  releaseReason     String?
+
+  currency          String    @default("USD")
+  amountCents       Int
+  platformFeeBps    Int       @default(0)
+
+  placeholderValuesJson String @default("{}")
+  jobMetadataJson       String @default("{}")
+
+  boardingPinHash     String?
+  boardingPinSalt     String?
+  boardingPinAttempts Int      @default(0)
+
+  workDueAt              DateTime?
+  reviewWindowHours      Int       @default(48)
+  reviewDeadlineAt       DateTime?
+  autoReleaseEnabled     Boolean   @default(true)
+  currentSubmissionRound Int       @default(1)
+  maxRevisionRounds      Int       @default(2)
+
+  sentForSignatureAt      DateTime?
+  contractorSignedAt      DateTime?
+  contractorSignatureHash String?
+  fundedAt                DateTime?
+  completedAt             DateTime?
+  cancelledAt             DateTime?
+  cancellationReason      String?
+
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vendorOrg           Organization               @relation(fields: [vendorOrgId], references: [id], onDelete: Restrict)
+  connection          VendorContractorConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  contractorUser      User                       @relation("ContractContractor", fields: [contractorUserId], references: [id], onDelete: Restrict)
+  createdByUser       User                       @relation("ContractCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  templateVersion     ContractTemplateVersion    @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  snapshot            ContractSnapshot?
+  evidentiaryItems    ContractEvidentiaryItem[]
+  evidenceSubmissions EvidenceSubmission[]
+  revisionRequests    RevisionRequest[]
+  acceptances         DualPartyAcceptance[]
+  disputes            Dispute[]
+  ledgerAccounts      LedgerAccount[]
+  ledgerTransactions  LedgerTransaction[]
+  paymentIntents      PaymentIntentRecord[]
+  auditEvents         AuditEvent[]
+
+  @@index([vendorOrgId, status])
+  @@index([contractorUserId, status])
+  @@index([status, reviewDeadlineAt])
+  @@index([escrowStatus])
+}
+
+model ContractSnapshot {
+  id                       String   @id @default(cuid())
+  contractId               String   @unique
+  templateId               String
+  templateVersionId        String
+  templateVersionNumber    Int
+  renderedBodyMarkdown     String
+  placeholderValuesJson    String
+  evidentiaryChecklistJson String
+  financialTermsJson       String
+  sha256Hash               String
+  frozenAt                 DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@index([sha256Hash])
+}
+
+model ContractEvidentiaryItem {
+  id                     String   @id @default(cuid())
+  contractId             String
+  sourceRequirementDefId String?
+  code                   String
+  label                  String
+  instructions           String
+  stage                  String   @default("DROPOFF")
+  requirementType        String
+  isRequired             Boolean  @default(true)
+  sortOrder              Int      @default(0)
+  configJson             String   @default("{}")
+  createdAt              DateTime @default(now())
+
+  contract            Contract                   @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  sourceRequirement   EvidentiaryRequirementDef? @relation(fields: [sourceRequirementDefId], references: [id], onDelete: SetNull)
+  evidenceSubmissions EvidenceSubmission[]
+
+  @@unique([contractId, code])
+  @@index([contractId, sortOrder])
+}
+
+// ============================================================================
+// 4. EVIDENCE SUBMISSIONS, REVISIONS, DUAL-PARTY ACCEPTANCE & DISPUTES
+// ============================================================================
+
+model EvidenceSubmission {
+  id                  String    @id @default(cuid())
+  contractId          String
+  evidentiaryItemId   String
+  submittedByUserId   String
+  submissionRound     Int       @default(1)
+
+  fileStorageKey      String?
+  fileOriginalName    String?
+  fileMimeType        String?
+  fileSizeBytes       Int?
+  fileSha256          String?
+
+  capturedAt          DateTime?
+  latitude            Float?
+  longitude           Float?
+  gpsAccuracyMeters   Float?
+
+  pinVerified         Boolean?
+  signatureDataHash   String?
+
+  attestationText     String?
+  attestationAccepted Boolean?
+
+  metadataJson        String    @default("{}")
+  integrityFlagsJson  String    @default("[]")
+
+  // Allowed: "SUBMITTED" | "APPROVED" | "REVISION_REQUESTED" | "REJECTED"
+  reviewStatus        String    @default("SUBMITTED")
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
+  reviewReasonCode    String?
+  reviewNote          String?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  contract        Contract                @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  evidentiaryItem ContractEvidentiaryItem @relation(fields: [evidentiaryItemId], references: [id], onDelete: Restrict)
+  submittedByUser User                    @relation("EvidenceSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  reviewedByUser  User?                   @relation("EvidenceReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([evidentiaryItemId, submissionRound])
+  @@index([contractId, submissionRound])
+  @@index([contractId, reviewStatus])
+  @@index([fileSha256])
+}
+
+model RevisionRequest {
+  id                  String    @id @default(cuid())
+  contractId          String
+  submissionRound     Int
+  requestedByUserId   String
+  reasonSummary       String
+  rejectedItemIdsJson String
+  resubmitDueAt       DateTime?
+  resolvedAt          DateTime?
+  createdAt           DateTime  @default(now())
+
+  contract        Contract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  requestedByUser User     @relation("RevisionRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([contractId, submissionRound])
+  @@index([contractId])
+}
+
+model DualPartyAcceptance {
+  id                   String   @id @default(cuid())
+  contractId           String
+  submissionRound      Int
+  // Allowed: "CONTRACTOR" | "VENDOR"
+  partyRole            String
+  acceptedByUserId     String?
+  isAutoRelease        Boolean  @default(false)
+  snapshotHash         String
+  evidenceBundleHash   String
+  attestationStatement String
+  ipAddressHash        String?
+  userAgent            String?
+  acceptedAt           DateTime @default(now())
+
+  contract       Contract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  acceptedByUser User?    @relation("AcceptanceUser", fields: [acceptedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([contractId, submissionRound, partyRole])
+  @@index([contractId, partyRole])
+}
+
+model Dispute {
+  id                        String    @id @default(cuid())
+  contractId                String
+  openedByUserId            String
+  openedByRole              String
+  reasonCode                String
+  description               String
+  vendorStatement           String?
+  contractorStatement       String?
+  attachmentsJson           String    @default("[]")
+  status                    String    @default("OPEN")
+  assignedArbiterId         String?
+  resolutionType            String?
+  contractorAwardGrossCents Int?
+  vendorRefundCents         Int?
+  platformFeeCents          Int?
+  resolutionSummary         String?
+  resolvedAt                DateTime?
+  version                   Int       @default(1)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  contract        Contract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  openedByUser    User     @relation("DisputeOpenedBy", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  assignedArbiter User?    @relation("DisputeArbiter", fields: [assignedArbiterId], references: [id], onDelete: Restrict)
+
+  @@index([contractId, status])
+  @@index([status, assignedArbiterId])
+}
+
+// ============================================================================
+// 5. DOUBLE-ENTRY ESCROW LEDGER
+// ============================================================================
+
+model LedgerAccount {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  accountType    String
+  normalBalance  String
+  currency       String   @default("USD")
+  organizationId String?
+  ownerUserId    String?
+  contractId     String?
+  balanceCents   Int      @default(0)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  ownerUser    User?         @relation("LedgerAccountOwnerUser", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  contract     Contract?     @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  entries      LedgerEntry[]
+
+  @@index([accountType, contractId])
+  @@index([accountType, ownerUserId])
+  @@index([accountType, organizationId])
+}
+
+model LedgerTransaction {
+  id                    String   @id @default(cuid())
+  idempotencyKey        String   @unique
+  transactionType       String
+  status                String   @default("POSTED")
+  currency              String   @default("USD")
+  contractId            String?
+  description           String
+  metadataJson          String   @default("{}")
+  reversesTransactionId String?  @unique
+  postedAt              DateTime @default(now())
+
+  contract              Contract?            @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  reversesTransaction   LedgerTransaction?   @relation("TransactionReversal", fields: [reversesTransactionId], references: [id], onDelete: Restrict)
+  reversedByTransaction LedgerTransaction?   @relation("TransactionReversal")
+  entries               LedgerEntry[]
+  paymentIntent         PaymentIntentRecord?
+
+  @@index([contractId, transactionType])
+  @@index([postedAt])
+}
+
+model LedgerEntry {
+  id            String   @id @default(cuid())
+  transactionId String
+  accountId     String
+  direction     String   // "DEBIT" | "CREDIT"
+  amountCents   Int
+  createdAt     DateTime @default(now())
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account     LedgerAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([accountId, createdAt])
+}
+
+// ============================================================================
+// 6. PAYMENT RAILS, API IDEMPOTENCY & HASH-CHAINED AUDIT TRAIL
+// ============================================================================
+
+model PaymentIntentRecord {
+  id                  String    @id @default(cuid())
+  contractId          String
+  ledgerTransactionId String?   @unique
+  provider            String
+  operationType       String
+  idempotencyKey      String    @unique
+  externalRefId       String?
+  amountCents         Int
+  currency            String    @default("USD")
+  status              String    @default("INITIATED")
+  failureCode         String?
+  failureMessage      String?
+  metadataJson        String    @default("{}")
+  settledAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  contract          Contract              @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  ledgerTransaction LedgerTransaction?    @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+  webhookEvents     PaymentWebhookEvent[]
+
+  @@unique([provider, externalRefId])
+  @@index([contractId, operationType])
+  @@index([status])
+}
+
+model PaymentWebhookEvent {
+  id                    String    @id @default(cuid())
+  provider              String
+  providerEventId       String
+  eventType             String
+  paymentIntentRecordId String?
+  payloadJson           String
+  processingStatus      String    @default("RECEIVED")
+  errorMessage          String?
+  receivedAt            DateTime  @default(now())
+  processedAt           DateTime?
+
+  paymentIntentRecord PaymentIntentRecord? @relation(fields: [paymentIntentRecordId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId])
+  @@index([processingStatus, receivedAt])
+}
+
+model IdempotencyRecord {
+  id                 String   @id @default(cuid())
+  scopeKey           String
+  idempotencyKey     String
+  requestPayloadHash String
+  responseStatus     Int
+  responseBodyJson   String
+  createdAt          DateTime @default(now())
+  expiresAt          DateTime
+
+  @@unique([scopeKey, idempotencyKey])
+  @@index([expiresAt])
+}
+
+model AuditEvent {
+  id             String   @id @default(cuid())
+  organizationId String?
+  contractId     String?
+  seq            Int?
+  actorUserId    String?
+  actorType      String   @default("USER")
+  action         String
+  entityType     String
+  entityId       String
+  fromState      String?
+  toState        String?
+  metadataJson   String   @default("{}")
+  payloadHash    String
+  prevHash       String
+  eventHash      String
+  ipAddressHash  String?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contract     Contract?     @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  actorUser    User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([contractId, seq])
+  @@index([contractId, createdAt])
+  @@index([entityType, entityId])
+  @@index([organizationId, createdAt])
+}

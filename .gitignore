@@ -1,0 +1,27 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+
+# Database & Local Evidence Vault
+/prisma/*.db
+/prisma/*.db-journal
+/prisma/*.db-shm
+/prisma/*.db-wal
+/storage/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Testing & Misc
+/coverage
+.DS_Store
+*.log
+tsconfig.tsbuildinfo
+next-env.d.ts
